@@ -1,14 +1,21 @@
 <#
-check-hardware-report.ps1 (v3 - FINAL)
-- Responsive layout (mobile 1 col / desktop 2 cols)
+check-hardware-report.ps1 (v4.1)
+- Responsive layout (always 1 column)
 - Row-card detail list (no tables)
 - Tooltip on hover (Tippy.js)
 - Collapsible cards (m-card collapse/expand)
+- Windows card: tile layout (like provided image)
+- Default collapsed: Hardware + Drivers + Windows Update
+- Removed "Last Boot" (remove last boost)
+Theme: (navy / red / yellow / cyan)
 Author: flukekazo55
 
 Build EXE (PS2EXE):
 Install-Module ps2exe -Scope CurrentUser -Force
 Invoke-PS2EXE -InputFile ".\check-hardware-report.ps1" -OutputFile ".\check-hardware-report.exe" -RequireAdmin -NoConsole -NoConfigFile -x64
+
+English tip:
+- default collapsed = start in a closed state
 #>
 
 param(
@@ -140,6 +147,45 @@ function To-RowCardsHtml {
   }
 
   return "<div class='list-title'>$(HtmlEscape $title)</div><div class='list'>$($cards -join "`n")</div>"
+}
+
+# Windows tile layout (like provided image)
+function To-TilesHtml {
+  param(
+    [string]$title,
+    $items,
+    [string]$emptyText = 'ไม่มีข้อมูล'
+  )
+
+  if ($null -eq $items -or ($items | Measure-Object).Count -eq 0) {
+    return "<div class='mini-muted'>$(HtmlEscape $emptyText)</div>"
+  }
+
+  $tiles = foreach($x in @($items)){
+    $ic = [string]$x.Icon
+    $t  = [string]$x.Title
+    $v  = [string]$x.Value
+
+    $tView = HtmlEscape $t
+    $vView = HtmlEscape $v
+
+    $tTip  = HtmlAttrEscape $t
+    $vTip  = HtmlAttrEscape $v
+
+@"
+<div class='tile'>
+  <div class='tile-ico'>
+    <iconify-icon icon='$ic' width='24' height='24'></iconify-icon>
+  </div>
+  <div class='tile-text'>
+    <div class='tile-title has-tip' data-tippy-content="$tTip">$tView</div>
+    <div class='tile-value has-tip' data-tippy-content="$vTip">$vView</div>
+  </div>
+</div>
+"@
+  }
+
+  return "<div class='list-title'>$(HtmlEscape $title)</div><div class='tile-grid'>$($tiles -join "`n")</div>"
 }
 
 # ===================== Data Collection =====================
@@ -274,7 +320,7 @@ try {
   $hw       = Get-HardwareInventory
   $drivers  = Get-DriversInstalled
 
-  # heuristic = rule-of-thumb (การประเมินแบบคร่าวๆตามหลักเกณฑ์)
+  # heuristic = rule-of-thumb
   $levelUpdates = 'good'
   if (($updates | Measure-Object).Count -eq 0) { $levelUpdates = 'warn' }
 
@@ -291,7 +337,7 @@ try {
     NotesTH     = @(
       "Driver ในรายงานนี้คือเวอร์ชันที่ติดตั้งอยู่ (installed) ไม่ใช่เวอร์ชันใหม่สุดบนเว็บ (latest).",
       "ถ้าต้องการเช็คว่าใหม่สุดหรือไม่ ให้เทียบกับเว็บผู้ผลิต (NVIDIA/AMD/Intel, ผู้ผลิตเมนบอร์ด, ผู้ผลิต SSD).",
-      "UI v3: รายละเอียดใช้ row-card list + tooltip + collapse"
+      "UI v4.1 (Windows tiles + default collapsed Hardware)"
     )
   }
 
@@ -302,75 +348,100 @@ try {
   # HTML theme
   $bootstrap = 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css'
 
+  # ===== v4.1 =====
   $themeCss = @"
 :root{
-  /* ColorHunt palette */
-  --p1:#F4EEFF; /* bg */
-  --p2:#DCD6F7; /* surface */
-  --p3:#A6B1E1; /* accent */
-  --p4:#424874; /* primary text / deep */
+  --bg: #070B18;
+  --surface: rgba(255,255,255,.08);
+  --surface2: rgba(255,255,255,.12);
+  --border: rgba(255,255,255,.10);
+  --border2: rgba(255,255,255,.16);
 
-  --bg1: var(--p1);
-  --bg2: var(--p2);
-  --text: var(--p4);
-  --muted: rgba(66,72,116,.70);
+  --text: rgba(255,255,255,.92);
+  --muted: rgba(255,255,255,.62);
 
-  --shadow: 0 24px 60px rgba(66,72,116,.18);
-  --shadow2: 0 16px 36px rgba(66,72,116,.14);
+  --shadow: 0 28px 70px rgba(0,0,0,.55);
+  --shadow2: 0 18px 46px rgba(0,0,0,.42);
+  --shadow3: 0 10px 22px rgba(0,0,0,.35);
 
-  --radius: 30px;
+  --radius: 26px;
   --radiusSm: 18px;
 
-  --good:#22c55e;
-  --warn:#f59e0b;
-  --bad:#ef4444;
+  --good:#34c759;
+  --warn:#ff9f0a;
+  --bad:#ff453a;
+
+  --rb-blue:#0A2A66;
+  --rb-navy:#050814;
+  --rb-red:#E10600;
+  --rb-yellow:#FFD400;
+  --rb-cyan:#00D7FF;
 }
 
 html,body{
-  font-family:'Kanit', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  font-family:'Noto Sans Thai', system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   color: var(--text);
   background:
-    radial-gradient(900px 520px at 12% 10%, rgba(166,177,225,.45), transparent 62%),
-    radial-gradient(900px 520px at 90% 16%, rgba(220,214,247,.70), transparent 62%),
-    linear-gradient(180deg, var(--bg1), var(--bg2));
+    radial-gradient(900px 540px at 18% 12%, rgba(0,215,255,.16), transparent 60%),
+    radial-gradient(900px 540px at 84% 14%, rgba(225,6,0,.14), transparent 60%),
+    radial-gradient(900px 540px at 64% 92%, rgba(255,212,0,.10), transparent 60%),
+    linear-gradient(180deg, var(--rb-navy), var(--bg));
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-/* responsive container */
 .container{
-  width: min(1120px, calc(100% - 28px));
-  max-width: 1120px;
+  width: min(1160px, calc(100% - 28px));
+  max-width: 1160px;
 }
 
+/* ===== hero ===== */
 .hero{
-  background: rgba(255,255,255,.62);
-  border: 1px solid rgba(255,255,255,.78);
-  border-radius: calc(var(--radius) + 10px);
+  background: rgba(255,255,255,.10);
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: calc(var(--radius) + 6px);
   box-shadow: var(--shadow);
-  padding: 16px 16px 14px 16px;
-  backdrop-filter: blur(10px);
+  padding: 18px 18px 16px 18px;
+  backdrop-filter: blur(16px);
 }
-.hero h1{ font-weight: 900; letter-spacing:.2px; margin:0; }
-.hero .meta{ color: var(--muted); margin-top: 6px; font-size: .95rem; }
+.hero h1{ font-weight: 900; letter-spacing: -.2px; margin: 0; }
+.hero .meta{ color: var(--muted); margin-top: 6px; font-size: .95rem; line-height: 1.35; }
 
-/* grid */
+.badge-soft{
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: rgba(255,255,255,.10);
+  border: 1px solid rgba(255,255,255,.14);
+  font-weight: 800;
+  color: rgba(255,255,255,.86);
+}
+
+/* ===== grid (ALWAYS 1 column) ===== */
 .grid{
   display:grid;
   grid-template-columns: 1fr;
   gap: 14px;
   margin-top: 14px;
 }
-@media (min-width: 992px){
-  .grid{ grid-template-columns: repeat(2, minmax(0,1fr)); }
-}
 
-/* cards */
+/* ===== cards ===== */
 .m-card{
   border-radius: var(--radius);
-  box-shadow: var(--shadow2);
-  border: 1px solid rgba(255,255,255,.78);
+  border: 1px solid rgba(255,255,255,.12);
   overflow:hidden;
-  background: rgba(255,255,255,.72);
-  backdrop-filter: blur(10px);
+  background: rgba(255,255,255,.08);
+  backdrop-filter: blur(16px);
+  box-shadow: var(--shadow2);
+  transform: translateZ(0);
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+.m-card:hover{
+  transform: translateY(-2px);
+  box-shadow: 0 30px 86px rgba(0,0,0,.62);
+  border-color: rgba(255,255,255,.18);
 }
 
 .m-head{
@@ -378,29 +449,32 @@ html,body{
   align-items:center;
   justify-content:space-between;
   gap: 12px;
-  padding: 14px 14px 10px 14px;
+  padding: 16px 16px 12px 16px;
   user-select: none;
   cursor: pointer;
   outline: none;
 }
-.m-head:focus{ box-shadow: 0 0 0 3px rgba(99,179,237,.25); border-radius: 18px; }
+.m-head:focus{
+  box-shadow: 0 0 0 4px rgba(0,215,255,.18);
+  border-radius: 18px;
+}
 
 .m-left{ display:flex; gap: 12px; align-items:center; min-width:0; }
+
 .m-icon{
-  width: 54px; height: 54px;
-  border-radius: 20px;
+  width: 52px; height: 52px;
+  border-radius: 18px;
   display:flex; align-items:center; justify-content:center;
-  background: rgba(255,255,255,.92);
-  border: 1px solid rgba(255,255,255,.78);
-  box-shadow: 0 12px 22px rgba(16,24,40,.10);
+  background: rgba(255,255,255,.12);
+  border: 1px solid rgba(255,255,255,.16);
+  box-shadow: var(--shadow3);
   flex: 0 0 auto;
 }
-/* iconify */
-.m-icon .ico{ display:block; color: rgba(18,24,38,.88); }
+.m-icon .ico{ display:block; color: rgba(255,255,255,.86); }
 
 .m-title{
-  font-weight: 900;
-  letter-spacing: .2px;
+  font-weight: 950;
+  letter-spacing: -.15px;
   line-height: 1.1;
   white-space: nowrap;
   overflow:hidden;
@@ -412,93 +486,107 @@ html,body{
   font-size: .92rem;
 }
 
-/* toggle button (right) */
+/* toggle button */
 .m-toggle{
-  border: 1px solid rgba(255,255,255,.75);
-  background: rgba(255,255,255,.55);
+  border: 1px solid rgba(255,255,255,.16);
+  background: rgba(255,255,255,.10);
   border-radius: 999px;
-  padding: 6px 10px;
+  padding: 7px 10px;
   display:inline-flex;
   align-items:center;
   gap: 6px;
-  color: rgba(27,36,48,.62);
+  color: rgba(255,255,255,.72);
   font-weight: 900;
+  transition: transform .12s ease, background .18s ease, border-color .18s ease;
 }
+.m-toggle:hover{ background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.22); }
 .m-toggle:active{ transform: translateY(1px); }
 .m-toggle-text{ font-size: .90rem; }
-.m-toggle-ico{
-  opacity: .8;
-  transition: transform .2s ease;
-}
+.m-toggle-ico{ opacity: .86; transition: transform .2s ease; }
 
 /* body with smooth collapse */
 .m-body{
-  padding: 0 14px 14px 14px;
+  padding: 0 16px 16px 16px;
   overflow: hidden;
-  max-height: 4000px;
+  max-height: 5000px;
   opacity: 1;
-  transition: max-height .25s ease, opacity .20s ease, padding .20s ease;
+  transition: max-height .26s ease, opacity .20s ease, padding .20s ease;
 }
 .m-card.is-collapsed .m-body{
   max-height: 0px;
   opacity: 0;
-  padding: 0 14px 0 14px;
+  padding: 0 16px 0 16px;
 }
-.m-card.is-collapsed .m-toggle-ico{
-  transform: rotate(-90deg);
+.m-card.is-collapsed .m-toggle-ico{ transform: rotate(-90deg); }
+
+/* per-card tint */
+.theme-blue{
+  background:
+    radial-gradient(700px 260px at 12% 0%, rgba(0,215,255,.18), transparent 55%),
+    rgba(255,255,255,.08);
+}
+.theme-green{
+  background:
+    radial-gradient(700px 260px at 12% 0%, rgba(10,42,102,.38), transparent 55%),
+    rgba(255,255,255,.08);
+}
+.theme-purple{
+  background:
+    radial-gradient(700px 260px at 12% 0%, rgba(225,6,0,.16), transparent 55%),
+    rgba(255,255,255,.08);
+}
+.theme-yellow{
+  background:
+    radial-gradient(700px 260px at 12% 0%, rgba(255,212,0,.14), transparent 55%),
+    rgba(255,255,255,.08);
 }
 
 /* mini text */
-.mini-title{ font-weight: 900; margin: 12px 0 8px 0; }
-.mini-muted{ color: var(--muted); padding: 8px 0; line-height: 1.35; }
+.mini-title{ font-weight: 950; margin: 14px 0 10px 0; letter-spacing: -.1px; color: rgba(255,255,255,.92); }
+.mini-muted{ color: var(--muted); padding: 8px 0; line-height: 1.45; }
 
+/* dots */
 .dot{ display:inline-block; width:10px; height:10px; border-radius: 999px; margin-right: 8px; }
-.dot-good{ background: rgba(34,197,94,.95); }
-.dot-warn{ background: rgba(245,158,11,.95); }
-.dot-bad{ background: rgba(239,68,68,.95); }
+.dot-good{ background: rgba(52,199,89,.95); }
+.dot-warn{ background: rgba(255,159,10,.95); }
+.dot-bad{ background: rgba(255,69,58,.95); }
 
-.theme-blue{   background: linear-gradient(135deg, rgba(166,177,225,.40), rgba(244,238,255,.70)); }
-.theme-green{  background: linear-gradient(135deg, rgba(220,214,247,.55), rgba(244,238,255,.75)); }
-.theme-purple{ background: linear-gradient(135deg, rgba(166,177,225,.34), rgba(220,214,247,.72)); }
-.theme-yellow{ background: linear-gradient(135deg, rgba(166,177,225,.28), rgba(244,238,255,.78)); }
+/* list cards */
+.list-title{ font-weight: 950; margin: 14px 0 10px 0; letter-spacing: -.1px; color: rgba(255,255,255,.92); }
+.list{ display:flex; flex-direction:column; gap: 10px; }
 
-/* ===== list cards (like your example) ===== */
-.list-title{
-  font-weight: 900;
-  margin: 14px 0 10px 0;
-}
-.list{
-  display:flex;
-  flex-direction:column;
-  gap: 10px;
-}
 .row-card{
   display:flex;
   align-items:center;
   gap: 12px;
   padding: 12px 12px;
-  border-radius: 22px;
-  background: rgba(255,255,255,.82);
-  border: 1px solid rgba(255,255,255,.78);
-  box-shadow: 0 10px 20px rgba(16,24,40,.08);
+  border-radius: 20px;
+  background: rgba(255,255,255,.10);
+  border: 1px solid rgba(255,255,255,.12);
+  box-shadow: var(--shadow3);
   overflow:hidden;
+  transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease;
+}
+.row-card:hover{
+  transform: translateY(-1px);
+  box-shadow: 0 16px 34px rgba(0,0,0,.48);
+  border-color: rgba(255,255,255,.18);
 }
 .row-avatar{
   width: 42px; height: 42px;
   border-radius: 999px;
   flex: 0 0 auto;
-
   display:flex; align-items:center; justify-content:center;
-  font-weight: 900;
-  
-  background: rgba(166,177,225,.55);
-  border: 2px solid rgba(66,72,116,.12);
-  color: rgba(66,72,116,.82);
+  font-weight: 950;
+  background: rgba(0,215,255,.14);
+  border: 1px solid rgba(0,215,255,.25);
+  color: rgba(255,255,255,.90);
 }
 .row-lines{ min-width:0; flex: 1 1 auto; }
 .row-title{
-  font-weight: 900;
+  font-weight: 950;
   line-height: 1.2;
+  letter-spacing: -.1px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -518,24 +606,86 @@ html,body{
   gap: 6px;
   flex-wrap: wrap;
   justify-content:flex-end;
-  max-width: 44%;
+  max-width: 46%;
 }
 .chip{
   display:inline-flex;
   align-items:center;
   padding: 6px 10px;
   border-radius: 999px;
-  font-weight: 800;
+  font-weight: 900;
   font-size: .82rem;
-
-  background: rgba(220,214,247,.75);
-  border: 1px solid rgba(66,72,116,.12);
-  color: rgba(66,72,116,.90);
+  background: rgba(255,255,255,.10);
+  border: 1px solid rgba(255,255,255,.14);
+  color: rgba(255,255,255,.86);
 }
 @media (max-width: 576px){
   .row-card{ align-items:flex-start; }
   .row-right{ max-width: 100%; padding-top: 8px; }
   .row-sub{ white-space: normal; }
+}
+
+/* ===== Windows tile layout ===== */
+.tile-grid{
+  display:grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  padding: 8px;
+  border-radius: 22px;
+  background: rgba(255,255,255,.06);
+  border: 1px solid rgba(255,255,255,.10);
+}
+@media (max-width: 900px){
+  .tile-grid{ grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 520px){
+  .tile-grid{ grid-template-columns: 1fr; }
+}
+.tile{
+  border-radius: 20px;
+  padding: 14px 14px;
+  background: rgba(255,255,255,.10);
+  border: 1px solid rgba(255,255,255,.12);
+  box-shadow: var(--shadow3);
+  display:flex;
+  gap: 12px;
+  align-items:center;
+  min-height: 88px;
+  transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease;
+}
+.tile:hover{
+  transform: translateY(-1px);
+  box-shadow: 0 16px 34px rgba(0,0,0,.48);
+  border-color: rgba(255,255,255,.18);
+}
+.tile-ico{
+  width: 44px; height: 44px;
+  border-radius: 999px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  background: rgba(0,215,255,.14);
+  border: 1px solid rgba(0,215,255,.25);
+  color: rgba(255,255,255,.90);
+  flex: 0 0 auto;
+}
+.tile-text{ min-width:0; flex: 1 1 auto; }
+.tile-title{
+  font-weight: 950;
+  letter-spacing: -.1px;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow:hidden;
+  text-overflow: ellipsis;
+}
+.tile-value{
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: .92rem;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow:hidden;
+  text-overflow: ellipsis;
 }
 
 /* tooltip trigger */
@@ -546,40 +696,43 @@ html,body{
   text-underline-offset: 3px;
 }
 
+/* footer */
 .footer{ color: var(--muted); margin-top: 12px; font-size: .95rem; padding-bottom: 8px; }
-.badge-soft{
-  display:inline-flex; align-items:center; gap:8px;
-  padding: 7px 12px; border-radius: 999px;
-  background: rgba(255,255,255,.65);
-  border: 1px solid rgba(255,255,255,.80);
-  font-weight: 800;
-}
 
+/* buttons */
+.btn{ border-radius: 999px !important; font-weight: 900; letter-spacing: -.05px; }
 .btn-outline-primary{
-  --bs-btn-color: var(--p4);
-  --bs-btn-border-color: rgba(66,72,116,.35);
-  --bs-btn-hover-bg: rgba(166,177,225,.35);
-  --bs-btn-hover-border-color: rgba(66,72,116,.35);
-  --bs-btn-hover-color: var(--p4);
+  --bs-btn-color: rgba(255,255,255,.88);
+  --bs-btn-border-color: rgba(255,255,255,.18);
+  --bs-btn-hover-bg: rgba(225,6,0,.16);
+  --bs-btn-hover-border-color: rgba(225,6,0,.35);
+  --bs-btn-hover-color: rgba(255,255,255,.96);
 }
 .btn-outline-secondary{
-  --bs-btn-color: rgba(66,72,116,.80);
-  --bs-btn-border-color: rgba(66,72,116,.22);
-  --bs-btn-hover-bg: rgba(220,214,247,.55);
-  --bs-btn-hover-border-color: rgba(66,72,116,.22);
-  --bs-btn-hover-color: var(--p4);
+  --bs-btn-color: rgba(255,255,255,.78);
+  --bs-btn-border-color: rgba(255,255,255,.16);
+  --bs-btn-hover-bg: rgba(255,212,0,.14);
+  --bs-btn-hover-border-color: rgba(255,212,0,.35);
+  --bs-btn-hover-color: rgba(255,255,255,.96);
+}
+
+@media (prefers-reduced-motion: reduce){
+  *{ transition: none !important; }
 }
 "@
 
-  # ===== Build data -> row-cards =====
-  $winItems = @(
-    @{ A='PC'; T='Computer'; S=$winInfo.ComputerName; C=@() }
-    @{ A='M';  T='Manufacturer / Model'; S=("{0} / {1}" -f $winInfo.Manufacturer, $winInfo.Model); C=@() }
-    @{ A='W';  T='Windows'; S=$winInfo.WindowsCaption; C=@(("Version {0}" -f $winInfo.Version), ("Build {0}" -f $winInfo.BuildNumber)) }
-    @{ A='A';  T='Architecture'; S=$winInfo.OSArchitecture; C=@() }
-    @{ A='I';  T='Install Date'; S=$winInfo.InstallDate; C=@() }
-    @{ A='B';  T='BIOS'; S=("Ver {0} • {1}" -f $winInfo.BIOSVersion, $winInfo.BIOSReleaseDate); C=@() }
-    @{ A='U';  T='Last Boot'; S=([string]$winInfo.LastBootUpTime); C=@() }
+  # ===== Build data =====
+
+  # Windows tiles (removed Last Boot)
+  $winTiles = @(
+    @{ Icon='bi:pc-display';      Title='Computer Name';      Value=$winInfo.ComputerName }
+    @{ Icon='mdi:factory';        Title='Manufacturer';       Value=$winInfo.Manufacturer }
+    @{ Icon='mdi:laptop';         Title='Model';              Value=$winInfo.Model }
+    @{ Icon='bi:windows';         Title='Windows';            Value=$winInfo.WindowsCaption }
+    @{ Icon='mdi:tag-outline';    Title='Version / Build';    Value=("v{0} (Build {1})" -f $winInfo.Version, $winInfo.BuildNumber) }
+    @{ Icon='mdi:chip';           Title='BIOS';               Value=("Ver {0} • {1}" -f $winInfo.BIOSVersion, $winInfo.BIOSReleaseDate) }
+    @{ Icon='mdi:calendar-check'; Title='Install Date';       Value=$winInfo.InstallDate }
+    @{ Icon='mdi:cpu-64-bit';     Title='Architecture';       Value=$winInfo.OSArchitecture }
   )
 
   $hwCpu       = @($hw.CPU)
@@ -617,18 +770,10 @@ html,body{
   $driversTop = $drivers | Select-Object -First $MaxDrivers DeviceClass, DeviceName, DriverProviderName, DriverVersion, DriverDate, InfName
   $updatesTop = $updates | Select-Object -First $MaxUpdates HotFixID, Description, InstalledBy, InstalledOn
 
-  # Windows card content
+  # Windows card content (tiles)
   $cardWindowsContent =
-    (To-RowCardsHtml 'Windows Info' $winItems {
-      param($x)
-      @{
-        Avatar = $x.A
-        Title  = $x.T
-        Sub    = $x.S
-        Chips  = $x.C
-      }
-    } 'ไม่มีข้อมูล Windows') +
-    "<div class='mini-title'>หมายเหตุ</div>" +
+    (To-TilesHtml 'Windows Overview' $winTiles 'ไม่มีข้อมูล Windows') +
+    "<div class='mini-title'>Note</div>" +
     "<div class='mini-muted'>$(HtmlEscape 'Windows Version/Build คือเวอร์ชันที่ติดตั้งในเครื่องตอนนี้ (current installed).')</div>"
 
   # Hardware card content
@@ -747,13 +892,14 @@ html,body{
     } 'ไม่มีข้อมูล Updates')
 
   # Build cards
-  # Default collapsed: Drivers + Updates (true), Windows + Hardware (false)
   $cardsHtml = @()
-  $cardsHtml += (Card -id 'win' -title 'Windows' -subtitle 'Version / Build / BIOS' -theme 'theme-blue' `
+
+  $cardsHtml += (Card -id 'win' -title 'Windows' -subtitle 'Tile overview (like dashboard)' -theme 'theme-blue' `
     -iconHtml "<iconify-icon class='ico' icon='bi:windows' width='28' height='28'></iconify-icon>" -contentHtml $cardWindowsContent -collapsed:$false)
 
+  # default collapse Hardware (same as Drivers/Updates)
   $cardsHtml += (Card -id 'hw' -title 'Hardware' -subtitle 'CPU / RAM / GPU / Disk / Network' -theme 'theme-green' `
-    -iconHtml "<iconify-icon class='ico' icon='mdi:cpu-64-bit' width='28' height='28'></iconify-icon>" -contentHtml $cardHardwareContent -collapsed:$false)
+    -iconHtml "<iconify-icon class='ico' icon='mdi:cpu-64-bit' width='28' height='28'></iconify-icon>" -contentHtml $cardHardwareContent -collapsed:$true)
 
   $cardsHtml += (Card -id 'drv' -title 'Drivers' -subtitle 'Installed driver versions' -theme 'theme-purple' `
     -iconHtml "<iconify-icon class='ico' icon='mdi:cog-outline' width='28' height='28'></iconify-icon>" -contentHtml $cardDriversContent -collapsed:$true)
@@ -774,9 +920,9 @@ html,body{
   <link href='$bootstrap' rel='stylesheet'>
   <link rel='preconnect' href='https://fonts.googleapis.com'>
   <link rel='preconnect' href='https://fonts.gstatic.com' crossorigin>
-  <link href='https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700;800;900&display=swap' rel='stylesheet'>
+  <link href='https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@300;400;500;600;700;800;900&display=swap' rel='stylesheet'>
 
-  <!-- Iconify (icons via URL/CDN) -->
+  <!-- Iconify -->
   <script src='https://cdn.jsdelivr.net/npm/iconify-icon@2/dist/iconify-icon.min.js'></script>
 
   <!-- Tippy tooltip -->
@@ -793,7 +939,7 @@ $themeCss
     <div class='hero'>
       <div class='d-flex justify-content-between align-items-start flex-wrap gap-2'>
         <div>
-          <h1 class='h3'>Hardware & Drivers Report</h1>
+          <h1 class='display-6 fw-bold' style="letter-spacing:-.4px;">Hardware & Drivers Report</h1>
           <div class='meta'>ผู้จัดทำ: <b>flukekazo55</b></div>
           <div class='meta'>Generated: <b>$(HtmlEscape $report.GeneratedAt)</b></div>
         </div>
@@ -854,7 +1000,6 @@ $themeCss
 
         if(head){
           head.addEventListener('click', (e)=>{
-            // if click on a link inside head (rare), ignore
             if(e.target && e.target.closest && e.target.closest('a')) return;
             toggle();
           });
